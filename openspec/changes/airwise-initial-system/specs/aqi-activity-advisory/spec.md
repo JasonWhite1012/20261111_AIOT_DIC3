@@ -32,8 +32,8 @@ The system SHALL select an activity recommendation from a versioned rule set der
 - **WHEN** a valid forecast decision level, population, and activity context match an active official rule
 - **THEN** the system SHALL return the action specified by that rule and identify its rule ID and source
 
-#### Scenario: Forecast interval crosses AQI categories
-- **WHEN** the prediction interval spans more than one official AQI category
+#### Scenario: Sensitive participant forecast interval crosses AQI categories
+- **WHEN** the participant belongs to a sensitive group and the prediction interval spans more than one official AQI category
 - **THEN** the system SHALL use the highest category reached by the interval for the rule lookup, retain the point forecast and both interval bounds, and disclose that the recommendation accounts for this uncertainty
 
 #### Scenario: No official rule covers the context

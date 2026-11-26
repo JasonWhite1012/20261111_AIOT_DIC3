@@ -26,7 +26,7 @@
 ## 4. Official Rules, Traceability, and Safe Response
 
 - [ ] 4.1 Verify the active Taiwan official AQI activity-guidance source and encode supported population/category/activity rules with stable IDs, source citations, and effective versions; verify each encoded rule against its cited official source.
-- [ ] 4.2 Implement deterministic rule selection for the resolved population and activity context, including use of the upper category when an interval crosses categories; verify boundary, population, and uncovered-rule cases with rule-engine tests.
+- [ ] 4.2 Implement deterministic rule selection for the resolved population and activity context, including use of the upper category for sensitive participants when an interval crosses categories; verify boundary, population, and uncovered-rule cases with rule-engine tests.
 - [ ] 4.3 Implement response evidence assembly for station, observation time, target time, forecast horizon/value/interval, rule ID, and source/model versions; verify response contract tests reject missing provenance.
 - [ ] 4.4 Implement citation-to-source and claim validation before generated explanation is shown; verify missing, unresolved, mismatched, and unsupported citations trigger rejection in tests.
 - [ ] 4.5 Implement deterministic evidence-backed fallback templates for partial and absent evidence; verify tests show only validated facts and never fabricate a station, timestamp, forecast, rule, or source.

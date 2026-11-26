@@ -40,7 +40,7 @@ The prediction interface returns an hourly AQI point forecast for horizons 1–2
 
 Historical features must reflect information available at the forecast issue time. In particular, a backtest uses archived CWA forecast vintages when available, never future observed weather as a substitute. Interval calibration is tracked by horizon and evaluated with empirical coverage and width. If adequate calibration evidence is unavailable, the system marks the interval unavailable rather than showing a misleading range.
 
-For activity decisions, each hour in the requested window is evaluated. If an interval crosses AQI categories, the upper category is used for the rule lookup while the point estimate and interval remain visible. This makes the conservative decision explicit instead of hiding uncertainty in a single AQI number.
+For activity decisions, each hour in the requested window is evaluated. For a sensitive participant, if an interval crosses AQI categories, the upper category is used for the rule lookup while the point estimate and interval remain visible. This makes the conservative decision explicit instead of hiding uncertainty in a single AQI number.
 
 ### 4. Make the official rule set versioned and deterministic
 

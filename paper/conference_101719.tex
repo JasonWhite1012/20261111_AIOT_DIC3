@@ -1,0 +1,542 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{url}
+\urlstyle{same}
+
+\begin{document}
+
+\title{AirWise: A Rule-Grounded AI Agent for Personalized
+Air Quality Activity Recommendations}
+
+\author{
+\IEEEauthorblockN{Jia Cheng Zhang}
+\IEEEauthorblockA{
+Department of Computer Science and Engineering\\
+National Chung Hsing University\\
+Taichung, Taiwan
+}
+}
+
+\maketitle
+
+\begin{abstract}
+Planning outdoor activities requires air quality information
+that accounts for the intended time, participant sensitivity,
+and activity intensity. This paper proposes AirWise, an AI
+agent integrating air quality forecasting with official
+activity guidelines in Taiwan. A planner extracts structured
+information from user queries and retrieves air quality
+observations and weather forecasts through tools. A forecasting
+module estimates the air quality index for the target period,
+while a rule engine selects activity recommendations according
+to air quality categories and participant characteristics.
+A large language model explains the recommendations using
+monitoring station information, data timestamps, and applicable
+guidelines. The planned evaluation uses historical data from
+Taichung to assess forecasts over 1--24 hours and a set of
+50 scenarios to examine guideline consistency, unsupported
+claims, and citation accuracy. Four system configurations
+will be compared to investigate the contribution of the
+rule engine. This draft presents the proposed design and
+evaluation protocol. Experimental results will be reported
+after implementation and testing.
+\end{abstract}
+
+\begin{IEEEkeywords}
+air quality, AI agent, time-series forecasting,
+rule-based decision support, large language models
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Air quality information supports decisions about outdoor
+exercise, school activities, and other planned events.
+Taiwan's Ministry of Environment publishes an air quality
+index (AQI) and activity guidance for different population
+groups \cite{moenvAQI}. Applying this information to a planned
+activity requires consideration of location, time,
+participant sensitivity, and activity intensity.
+
+AirWise targets outdoor exercisers, people in sensitive
+groups, and teachers planning outdoor activities. For example,
+a user may ask whether a student with asthma should attend
+an outdoor physical education class the following afternoon.
+The system must identify the relevant location and period,
+estimate future air quality, and select applicable guidance.
+Missing information may require clarification before a
+recommendation can be produced.
+
+Recent studies have investigated agent-based air quality
+analysis and short-term AQI forecasting
+\cite{gao2025,lee2026}. Their findings motivate the integration
+of data retrieval, forecasting, and evidence-based explanation.
+This study examines whether an explicit rule engine can
+improve the consistency of activity recommendations when
+the available observations and forecasts are controlled.
+
+We propose AirWise, an AI agent combining query
+interpretation, tool-based data retrieval, AQI forecasting,
+and structured official guidance. The planner extracts
+the required information and requests clarification when
+necessary. The forecasting module estimates AQI for the
+target period, and the rule engine selects applicable
+activity guidance. A large language model (LLM) explains
+the decision using the resulting evidence package.
+
+Forecasting quality and recommendation quality will be
+evaluated separately. A small numerical error near an AQI
+category boundary can change the applicable guidance.
+For example, forecasts of 100 and 102 have equal absolute
+errors when the observed AQI is 101, but only the first
+forecast crosses the boundary between these categories.
+
+The expected contributions are as follows:
+\begin{itemize}
+    \item An agent design integrating future AQI estimates
+    with official activity guidance in Taiwan.
+    \item A reusable rule base linking AQI categories,
+    participant groups, and activity characteristics,
+    with source and version information.
+    \item An evaluation protocol combining historical
+    forecasting experiments, 50 local scenarios, and
+    a controlled comparison of recommendation systems.
+\end{itemize}
+
+\section{Related Work}
+
+\subsection{Agent-Based Air Quality Analysis}
+
+Gao et al. introduced an Instructor--Worker LLM system
+for air quality analysis during the January 2025
+Los Angeles wildfires and for supporting policy
+recommendations \cite{gao2025}. Their work demonstrates
+how agents can coordinate data retrieval, analysis,
+and explanation.
+
+AirWise applies tool-based reasoning to individual
+activity planning. Its evaluation focuses on whether
+guidance is selected consistently for a specified
+participant group, future period, and activity.
+
+\subsection{Short-Term AQI Forecasting}
+
+Lee and Chen investigated one-hour-ahead AQI forecasting
+at Fengyuan Station in Taichung \cite{lee2026}.
+Their study compared long short-term memory (LSTM),
+gated recurrent unit, and autoregressive integrated
+moving average with exogenous variables models
+against a persistence baseline.
+
+This local forecasting study motivates the use of
+explicit baselines in AirWise. The proposed experiments
+will compare persistence, the previous day's value
+at the same hour, XGBoost, and LSTM across forecast
+horizons of 1--24 hours. Performance at each horizon
+will be reported separately.
+
+\subsection{Domain Knowledge and Activity Guidance}
+
+Taiwan's official AQI guidance distinguishes air quality
+categories and population groups \cite{moenvAQI}.
+These recommendations provide the source material
+for the proposed rule base.
+
+Tainio et al. examined the relationship between
+air pollution exposure and the health benefits of
+walking and cycling \cite{tainio2016}. Their analysis
+motivates consideration of activity duration and
+exposure when discussing outdoor activity choices.
+AirWise will use official local guidance to determine
+recommendations and retain the source of each rule.
+
+\subsection{Research Gap}
+
+Table~\ref{tab:related} summarizes the roles of the
+reviewed sources. These sources support agent-based
+analysis, forecasting, and domain-informed guidance.
+AirWise investigates their integration for a specified
+outdoor activity and evaluates whether the resulting
+recommendation can be traced to its supporting evidence.
+
+\begin{table}[t]
+\caption{Related Work and Its Role in AirWise}
+\label{tab:related}
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}p{0.20\columnwidth}XX@{}}
+\toprule
+Source & Focus & Role in AirWise \\
+\midrule
+Gao et al. \cite{gao2025}
+& Agent-based air quality analysis
+& Tool coordination and explanation \\
+
+Lee and Chen \cite{lee2026}
+& Local short-term AQI forecasting
+& Forecasting baselines and evaluation \\
+
+Ministry of Environment \cite{moenvAQI}
+& AQI categories and activity guidance
+& Rule definitions and traceability \\
+
+Tainio et al. \cite{tainio2016}
+& Activity benefits and exposure risks
+& Context for activity trade-offs \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Proposed System}
+
+\subsection{Query and Participant Profile}
+
+The system represents a query as
+\begin{equation}
+q = (\ell, t, g, a, i, d),
+\end{equation}
+where $\ell$ is the activity location, $t$ is the
+intended start time, $g$ is the participant group,
+$a$ is the activity, $i$ is its intensity, and $d$
+is its duration.
+
+The planner extracts these fields from the user's
+description. Clarification is requested when missing
+or ambiguous information could change the selected
+monitoring station or applicable guidance. Participant
+characteristics are based on information supplied by
+the user.
+
+\subsection{Data Acquisition}
+
+The proposed data tools retrieve air quality
+observations from Taiwan's Ministry of Environment
+and weather forecasts from the Central Weather
+Administration.
+
+Each retrieved record will retain its source,
+station or geographic coverage, observation or
+issue time, and valid time. Data checks will identify
+missing values, stale records, and unavailable services.
+The selected monitoring station and its distance from
+the activity location will be recorded.
+
+A configurable freshness threshold will determine
+whether cached data remain usable. If sufficient
+valid evidence is unavailable, the system will
+explain the limitation and request a later retry.
+
+\subsection{Forecasting Module}
+
+For a monitoring station at time $t$, the forecasting
+module estimates
+\begin{equation}
+\hat{y}_{t+h} = f_{\theta}(X_{\leq t}, W_t, h),
+\end{equation}
+where $\hat{y}_{t+h}$ is the predicted AQI at horizon
+$h$, $X_{\leq t}$ contains observations available
+by time $t$, and $W_t$ contains weather forecasts
+issued by that time.
+
+The planned forecast horizons are 1--24 hours.
+Candidate features include recent pollutant
+measurements, time-of-day and calendar variables,
+and available meteorological forecasts.
+
+Prediction intervals will be estimated using
+validation-set residuals for each horizon.
+Their empirical coverage and width will be
+evaluated on the test set.
+
+\subsection{Official Rule Base}
+
+The rule base will encode applicable activity
+guidance from the Ministry of Environment
+\cite{moenvAQI}. Each entry will contain an AQI
+category, applicable participant group, relevant
+activity conditions, recommendation, rule identifier,
+source URL, and rule version.
+
+Activity intensity and duration will be matched
+to the wording supported by the source guidance.
+Any additional project-specific decision policy
+will be identified explicitly.
+
+For sensitive participants, the proposed precautionary
+policy uses the prediction interval's upper bound
+when it crosses into a higher AQI category. This is
+a project design choice whose effect on missed
+warnings and excessive warnings will be evaluated.
+
+\subsection{Decision and Explanation}
+
+The decision module combines the forecast category,
+participant profile, and applicable rules.
+It may propose another time or a modified activity
+when these alternatives are supported by the
+available forecasts and guidance.
+
+The LLM receives a structured evidence package
+containing the selected recommendation, station,
+timestamps, forecast horizon, rule identifier,
+and source. Its generated explanation will be
+checked against this package.
+
+If the explanation includes unsupported numerical
+values, invalid references, or guidance inconsistent
+with the selected rule, the system will return a
+template populated from the verified evidence.
+
+\subsection{Processing Algorithm}
+
+Algorithm~\ref{alg:airwise} summarizes the proposed
+query-processing procedure.
+
+\begin{algorithm}[t]
+\caption{AirWise Query Processing}
+\label{alg:airwise}
+\begin{algorithmic}[1]
+\REQUIRE User message $u$, optional profile $p$
+\ENSURE Clarification, recommendation, or data notice
+\STATE $q \leftarrow \mathrm{Parse}(u,p)$
+\IF{decision-relevant fields are missing}
+    \RETURN $\mathrm{AskClarification}(q)$
+\ENDIF
+\STATE $s \leftarrow \mathrm{SelectStation}(q)$
+\STATE $D \leftarrow \mathrm{FetchObservations}(s)$
+\STATE $W \leftarrow \mathrm{FetchWeather}(q)$
+\IF{required data fail validity checks}
+    \RETURN $\mathrm{DataUnavailableNotice}(D,W)$
+\ENDIF
+\STATE $(\hat{y},L,U) \leftarrow \mathrm{Forecast}(D,W,q)$
+\STATE $c \leftarrow \mathrm{SelectCategory}(\hat{y},L,U,q)$
+\STATE $r \leftarrow \mathrm{LookupRule}(c,q)$
+\IF{no supported rule is available}
+    \RETURN $\mathrm{GuidanceUnavailableNotice}(q)$
+\ENDIF
+\STATE $E \leftarrow \mathrm{BuildEvidence}(q,s,D,W,r)$
+\STATE $z \leftarrow \mathrm{GenerateExplanation}(E)$
+\IF{$\mathrm{Verify}(z,E)$ fails}
+    \STATE $z \leftarrow \mathrm{TemplateResponse}(E)$
+\ENDIF
+\RETURN $z$
+\end{algorithmic}
+\end{algorithm}
+
+\section{Evaluation Plan}
+
+\subsection{Historical Forecasting Experiment}
+
+The planned dataset covers Taichung monitoring
+stations during 2023--2025. A chronological split
+will use 2023 for training, 2024 for validation,
+and 2025 for testing.
+
+AQI definitions and dataset versions will be checked
+before constructing the evaluation labels. Taiwan
+adjusted AQI concentration thresholds in 2025
+\cite{moenvAQI}. Where sufficient pollutant records
+are available, a common definition will be used
+to construct comparable targets. Otherwise,
+results will be stratified by the applicable
+definition and the limitation will be reported.
+
+Features will be restricted to information available
+at each forecast origin. Historical weather forecasts
+must be aligned by issue time and valid time.
+If archived forecasts are unavailable, experiments
+using observed future weather will be identified
+as an additional experimental condition.
+
+Forecasting performance will include mean absolute
+error (MAE), root mean squared error (RMSE),
+category macro-F1, and recall for AQI above 100.
+For $N$ forecast--observation pairs,
+\begin{equation}
+\mathrm{MAE}
+= \frac{1}{N}\sum_{j=1}^{N}|y_j-\hat{y}_j|,
+\end{equation}
+and
+\begin{equation}
+\mathrm{RMSE}
+= \sqrt{\frac{1}{N}\sum_{j=1}^{N}(y_j-\hat{y}_j)^2}.
+\end{equation}
+Results will be reported by forecast horizon
+and monitoring station.
+
+\subsection{Scenario-Based Recommendation Evaluation}
+
+A set of 50 local scenarios will cover participant
+groups, activity intensities, forecast horizons,
+category boundaries, missing inputs, and data failures.
+
+Reference recommendations will be derived from the
+versioned official guidance. Cases requiring
+interpretation will be flagged for manual review.
+Table~\ref{tab:metrics} defines the planned measures.
+
+\begin{table}[t]
+\caption{Planned Recommendation Evaluation Measures}
+\label{tab:metrics}
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}p{0.34\columnwidth}X@{}}
+\toprule
+Measure & Operational definition \\
+\midrule
+Guideline consistency
+& Fraction of applicable scenarios whose recommendation
+agrees with the reference guidance. \\
+
+Unsupported-claim rate
+& Fraction of evaluated factual claims lacking support
+in the evidence package. \\
+
+Citation accuracy
+& Fraction of citations that resolve to the stated
+source and support the associated claim. \\
+
+Clarification accuracy
+& Fraction of designated missing-input cases receiving
+an appropriate clarification request. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Controlled System Comparison}
+
+The planned comparison includes four configurations,
+as shown in Table~\ref{tab:systems}. Each configuration
+will receive the same scenario text. The LLM version
+and generation settings will be recorded.
+
+To isolate the rule engine's contribution, S3 and
+S4 will share the same observations, forecasts,
+reference documents, explanation model, and
+verification procedure. S4 will additionally apply
+the structured rule engine.
+
+\begin{table}[t]
+\caption{Planned System Configurations}
+\label{tab:systems}
+\centering
+\small
+\begin{tabularx}{\columnwidth}{@{}lX@{}}
+\toprule
+System & Available components \\
+\midrule
+S1 & LLM with scenario input. \\
+S2 & LLM with scenario input and current observations. \\
+S3 & LLM with observations, forecasts, reference guidance,
+and explanation verification. \\
+S4 & S3 components plus the structured rule engine
+and rule-derived decision. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Additional ablation experiments will examine
+prediction intervals and explanation verification.
+Each ablation will change one component while
+holding the remaining configuration fixed.
+
+\subsection{User Evaluation}
+
+The planned user study will compare AirWise with
+an existing air quality application using matched
+activity-planning scenarios. At least 20 participants
+will be recruited, subject to available resources
+and applicable institutional requirements.
+
+Measures will include agreement with predefined
+reference decisions, self-reported decision
+confidence, and information clarity. Presentation
+order will be counterbalanced where feasible.
+Objective decision agreement and subjective
+confidence will be analyzed separately.
+
+\section{Discussion and Limitations}
+
+Monitoring stations provide observations at fixed
+locations. Their measurements may differ from
+conditions along a specific running route or near
+a local emission source. AirWise will display
+station information and make this limitation
+visible in its recommendations.
+
+Forecasting uncertainty generally changes with
+the prediction horizon. The proposed upper-bound
+policy may reduce missed warnings for sensitive
+participants while increasing conservative
+recommendations. Both effects require evaluation.
+
+Rule consistency also depends on accurate
+interpretation and versioning of official guidance.
+Rules will therefore retain source references
+and be reviewed when the guidance changes.
+
+The present draft describes the proposed system
+and its evaluation protocol. Forecasting accuracy,
+recommendation quality, and user outcomes remain
+to be measured.
+
+\section{Conclusion}
+
+This paper proposes AirWise, an AI agent for
+activity recommendations grounded in air quality
+forecasts and official guidance in Taiwan.
+The system combines structured query interpretation,
+data retrieval, forecasting, rule-based decisions,
+and evidence-based explanation.
+
+The planned evaluation will investigate numerical
+forecasting errors, category-level performance,
+guideline consistency, unsupported claims,
+citation accuracy, and user decisions.
+Implementation and experimental evaluation
+are the next steps.
+
+\begin{thebibliography}{00}
+
+\bibitem{moenvAQI}
+Ministry of Environment, Taiwan,
+``Air quality index.''
+Accessed: Nov. 26, 2026.
+[Online]. Available:
+\url{https://airtw.moenv.gov.tw/CHT/Information/Standard/AirQualityIndicatorNew.aspx}
+
+\bibitem{gao2025}
+K. Gao et al.,
+``Instructor--Worker large language model system for
+policy recommendation: A case study on air quality
+analysis of the January 2025 Los Angeles wildfires,''
+\textit{International Journal of Applied Earth Observation
+and Geoinformation},
+vol. 143, Art. no. 104774, 2025,
+doi: 10.1016/j.jag.2025.104774.
+
+\bibitem{lee2026}
+K.-C. Lee and S.-Q. Chen,
+``Applying time-series statistical learning to Civil IoT
+air-quality data: A case study in Fengyuan, Taiwan,''
+\textit{Environments},
+vol. 13, no. 5, Art. no. 273, 2026,
+doi: 10.3390/environments13050273.
+
+\bibitem{tainio2016}
+M. Tainio et al.,
+``Can air pollution negate the health benefits of
+cycling and walking?''
+\textit{Preventive Medicine},
+vol. 87, pp. 233--236, 2016,
+doi: 10.1016/j.ypmed.2016.02.002.
+
+\end{thebibliography}
+
+\end{document}
